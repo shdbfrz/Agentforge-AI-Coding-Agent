@@ -14,11 +14,7 @@ AgentForge is a terminal-first AI coding assistant built with **Python**, the **
 - **OpenAI-compatible providers** — OpenRouter by default, or Gemini through configuration.
 - **Optional web search** — powered by Firecrawl.
 
-## Demo
 
-Creating a file from Telegram: the agent proposes a diff, and the file is written only after approval.
-
-![AgentForge Telegram demo](docs/demo-telegram.png)
 
 Try it from the terminal:
 
