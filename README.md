@@ -1,29 +1,24 @@
-# AgentForge — AI Coding Agent 
+# AgentForge — AI Coding Agent
 
-AgentForge is a terminal-first AI coding assistant built with **TypeScript**, **Bun**, and the **Vercel AI SDK**. It combines interactive coding workflows with LLM-powered tool use, staged file changes, and approval-based review. A Telegram mode is also included for interacting with the agent through a bot.
+AgentForge is a terminal-first AI coding assistant built with **Python**, the **OpenAI SDK** and **scikit-learn**. It combines interactive coding workflows with LLM-powered tool use, staged file changes, and approval-based review. A Telegram mode is also included for interacting with the agent through a bot.
 
-
- 
 ## Features
 
-- **Agent mode** — use an LLM-powered agent with workspace tools and a review flow for proposed changes.
-- **Plan mode** — turn a goal into steps, select which steps to run, and review staged operations before applying them.
-- **Ask mode** — ask questions through an interactive terminal workflow.
-- **Diff-based review** — inspect staged changes and approve or reject operations before they are applied.
-- **CLI interface** — choose a workflow from an interactive terminal menu.
-- **Telegram integration** — optional bot-based interaction, including approval/session workflows.
-- **OpenRouter support** — select the model through environment configuration.
-- **Optional web research tools** — Firecrawl integration is used by the project's web-tooling code.
+- **Agent mode** — an LLM-powered agent with workspace tools and a review flow for proposed changes.
+- **Plan mode** — turn a goal into steps, select which steps to run, and review staged changes before applying them.
+- **Ask mode** — read-only questions about your codebase, with optional Markdown export.
+- **ML code search** — TF-IDF and cosine similarity rank relevant code chunks.
+- **Diff-based review** — inspect staged changes and approve or reject them.
+- **CLI interface** — choose a workflow from a terminal menu.
+- **Telegram integration** — optional owner-only bot with Approve/Reject buttons.
+- **OpenAI-compatible providers** — OpenRouter by default, or Gemini through configuration.
+- **Optional web search** — powered by Firecrawl.
 
 ## Architecture & workflow
 
-AgentForge uses a terminal-first entry point and routes the user into one of three workflows. The CLI workflows share the configured OpenRouter model and reuse the agent tool/execution layer where appropriate. Telegram is an alternative interaction surface with its own handlers and approval sessions.
-
-### High-level architecture
-
 ```mermaid
 flowchart TD
-    U[User] --> E[CLI entry point: index.ts]
+    U[User] --> E[CLI entry point: cli.py]
     E --> W[Wakeup menu]
     W --> C[CLI mode]
     W --> T[Telegram mode]
@@ -32,153 +27,152 @@ flowchart TD
     C --> P[Plan mode]
     C --> Q[Ask mode]
 
-    A --> M[OpenRouter model via AI SDK]
-    P --> PL[Plan generator and step selection]
-    PL --> M
-    Q --> M
+    A --> L[Agent loop: agent.py]
+    P --> PL[Plan and step selection] --> L
+    Q --> L
+    T --> L
 
-    A --> AT[Agent tools]
-    P --> AT
-    P --> WT[Web research tools]
-    Q --> RT[Read-only workspace tools]
-    Q --> WT
-
-    AT --> EX[ToolExecutor]
-    RT --> EX
-    EX --> TR[ActionTracker / staged operations]
-    TR --> RV[Approval and diff review]
-    RV -->|Approve| AP[Apply approved operations]
-    RV -->|Reject| CL[Clear staged operations]
-
-    T --> TH[Telegram handlers and sessions]
-    TH --> M
-    TH --> TR
+    L <--> M[LLM API]
+    L --> WS[Workspace tools: tools.py]
+    WS --> R[TF-IDF search: retriever.py]
+    WS --> WEB[Firecrawl web search]
+    WS --> ST[Staged changes]
+    ST --> RV[Diff review]
+    RV -->|Approve| AP[Write files]
+    RV -->|Reject| CL[Discard changes]
 ```
 
 ### Workflow details
 
-1. **Startup:** Run `bun run index.ts wakeup`. The wakeup menu lets you choose CLI or Telegram mode.
-2. **Agent mode:** Enter a goal. The model can call workspace tools through the agent tool layer. File mutations are staged, shown for review, and applied only after the approval flow accepts them.
-3. **Plan mode:** Enter a goal, generate a plan, select steps, and confirm execution. Selected steps use agent and web-research tools; staged operations then go through approval and review.
-4. **Ask mode:** Ask a question. The workflow provides read-oriented workspace tools and web-research tools. It can optionally save the answer as a Markdown file; file creation is staged for approval, while file modification and shell execution are disabled in this mode's configuration.
-5. **Telegram mode:** Start the optional bot integration to interact through Telegram. Bot handlers and session modules manage agent/plan interactions and approval steps. Telegram requires its own credentials and network access.
+1. **Startup:** Run `agentforge`. The menu lets you choose CLI or Telegram.
+2. **Agent mode:** Enter a goal. File changes are staged and written only after you approve the diff. Shell commands ask for confirmation before they run.
+3. **Plan mode:** Generate a plan, select steps, then review the staged changes.
+4. **Ask mode:** Uses read-only tools and web search. Saving the answer as Markdown requires approval.
+5. **Telegram mode:** Use `/agent`, `/ask`, `/plan` and `/run`. Shell commands are disabled here.
 
 ### Main code areas
 
 | Path | Responsibility |
 |---|---|
-| `index.ts` | CLI command entry point and `wakeup` command |
-| `tui/wakeup.ts` | Startup menu and mode selection |
-| `modes/cli.ts` | Routes to Agent, Plan, and Ask modes |
-| `modes/agent/` | Agent orchestration, tools, execution, action tracking, diffs, and approvals |
-| `modes/plan/` | Plan generation, step selection, execution, and web tools |
-| `modes/ask/` | Question-answer workflow and read-oriented tools |
-| `modes/telegram/` | Telegram bot handlers, agent runs, and approval/session management |
-| `ai/ai.config.ts` | Creates the configured OpenRouter model provider |
-| `tui/terminal-md.ts` | Renders Markdown output in the terminal |
+| `agentforge/cli.py` | Entry point, menu, modes and approval prompts |
+| `agentforge/agent.py` | LLM client, tool schemas, agent loop, planning and skills |
+| `agentforge/tools.py` | Workspace tools, web search and staged changes |
+| `agentforge/retriever.py` | Code chunking and TF-IDF ranking |
+| `agentforge/telegram_bot.py` | Telegram handlers and approvals |
+| `tests/` | Automated tests |
 
-> **Safety note:** Approval gates reduce accidental changes but are not a substitute for backups or sandboxing. Test in a disposable repository first, inspect every proposed diff, and never run the agent against important files without a recoverable backup.
+> **Safety note:** Approval gates reduce accidental changes but are not a substitute for backups or sandboxing. Approved shell commands are not sandboxed.
 
 ## Tech stack
 
-- TypeScript
-- Bun
-- Vercel AI SDK (`ai`)
-- OpenRouter AI SDK provider
-- Commander and Clack for the CLI
-- Telegraf for Telegram integration
-- Firecrawl for web research tools
+- Python
+- OpenAI Python SDK (with OpenRouter or Gemini)
+- scikit-learn
+- Rich and argparse for the CLI
+- python-telegram-bot
+- Firecrawl API
+- python-dotenv
+- pytest
 
 ## Requirements
 
-- [Bun](https://bun.sh/) installed
-- An [OpenRouter API key](https://openrouter.ai/) and a model ID supported by your account
-- Optional: a Telegram bot token and Telegram owner ID if you want to use Telegram mode
-- Optional: a Firecrawl API key for web research features
+- Python 3.10 or newer
+- An API key and a model ID that supports tool calling
+- Optional: a Telegram bot token and your numeric Telegram user ID
+- Optional: a Firecrawl API key
 
 ## Getting started
 
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/agentforge-ai-coding-agent.git
-cd agentforge-ai-coding-agent
+git clone https://github.com/shdbfrz/Agentforge-AI-Coding-Agent.git
+cd Agentforge-AI-Coding-Agent
 ```
-
-Replace `YOUR_USERNAME` with your GitHub username.
 
 ### 2. Install dependencies
 
 ```bash
-bun install
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
 ```
 
 ### 3. Configure environment variables
 
-Create a `.env` file in the project root. Bun loads environment variables from `.env` files automatically.
+Create a `.env` file in the project root.
 
 ```dotenv
-OPENROUTER_API_KEY=your_openrouter_api_key
-OPENROUTER_DEFAULT_MODEL=your_openrouter_model_id
+OPENROUTER_API_KEY=your_api_key
+OPENROUTER_DEFAULT_MODEL=your_model_id
 
-# Optional: needed for Telegram mode
-TELEGRAM_BOT_TOKEN=your_telegram_bot_token
-TELEGRAM_OWNER_ID=your_telegram_numeric_user_id
+# Optional: set only for Gemini or another compatible provider
+LLM_BASE_URL=
 
-# Optional: used by web research tools
-FIRECRAWL_API_KEY=your_firecrawl_api_key
+# Optional: Telegram mode
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_OWNER_ID=
 
-# Optional: additional skill directories, if configured by your setup
-SKILLS_DIRS=
+# Optional: web search
+FIRECRAWL_API_KEY=
+
+# Optional: folders of Markdown instructions
+SKILLS_DIRS=skills
 ```
 
-Do not commit `.env` or real API keys. Keep credentials private and rotate any key that is accidentally exposed.
+For Gemini, set `LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/` and put your Gemini key in `OPENROUTER_API_KEY`.
+
+Do not commit `.env` or real API keys.
 
 ### 4. Start AgentForge
 
 ```bash
-bun run index.ts wakeup
+agentforge --dir demo
 ```
 
-Choose **CLI** to open the Agent, Plan, and Ask workflows, or choose **Telegram** to start the bot integration.
+### 5. Run the tests
+
+```bash
+pytest
+```
 
 ## Configuration
 
 | Variable | Required | Purpose |
 |---|---|---|
-| `OPENROUTER_API_KEY` | Yes for LLM workflows | Authenticates requests to OpenRouter |
-| `OPENROUTER_DEFAULT_MODEL` | Yes for LLM workflows | Model ID used by the agent |
-| `TELEGRAM_BOT_TOKEN` | Telegram mode | Token created through Telegram's BotFather |
-| `TELEGRAM_OWNER_ID` | Telegram mode | Telegram user ID used by the bot workflow |
-| `FIRECRAWL_API_KEY` | For Firecrawl-backed web tools | Authenticates Firecrawl requests |
-| `SKILLS_DIRS` | Optional | Additional skill directories, where supported |
+| `OPENROUTER_API_KEY` | Yes | LLM API key |
+| `OPENROUTER_DEFAULT_MODEL` | Yes | Model used by the agent |
+| `LLM_BASE_URL` | No | Alternative OpenAI-compatible endpoint |
+| `TELEGRAM_BOT_TOKEN` | Telegram mode | Token from BotFather |
+| `TELEGRAM_OWNER_ID` | Telegram mode | The only user allowed to control the bot |
+| `FIRECRAWL_API_KEY` | Web search | Firecrawl authentication |
+| `SKILLS_DIRS` | No | Additional instruction folders |
 
 ## Safety notes
 
-- Run the project in a test repository or sandbox first.
-- Inspect proposed file changes before approving them.
-- Commit or back up important work before running an agent workflow.
-- Never paste API keys into source code or publish them in issues, logs, screenshots, or commits.
-- Review tool permissions and external API costs before use.
+- Try the agent in a test folder first.
+- Inspect diffs and shell commands before approving them.
+- Code the agent reads is sent to your model provider.
+- Never publish API keys in code, logs, screenshots or commits.
 
 ## Current limitations
 
-- Model quality, latency, and cost depend on the selected provider and model.
-- Telegram mode requires valid Telegram configuration and network access.
-- Web research features require the relevant external service configuration.
-- This repository is under active development; commands and behavior may change.
+- Model quality, latency and cost depend on the provider.
+- TF-IDF matches words, not meaning.
+- The agent cannot run or search its staged edits before approval.
+- Web content and files can contain prompt injection.
 
 ## Roadmap ideas
 
-- Add automated tests for agent tools and approval flows.
-- Improve error handling for missing configuration and provider failures.
-- Add example workflows and safe demo fixtures.
-- Add CI checks, release packaging, and clearer configuration validation.
+- Embedding-based retrieval with evaluation.
+- Docker sandbox for shell commands.
+- Streaming responses and token tracking.
+- CI checks.
 
 ## Contributing
 
-Issues and pull requests are welcome. For changes involving file operations or tool execution, include a short explanation of the behavior and how it was tested.
+Issues and pull requests are welcome. For changes involving file operations or tool execution, explain the behavior and how it was tested.
 
 ## License
 
-No license has been specified yet. Until a license is added, all rights remain with the copyright holder; do not assume the code is available for reuse under an open-source license.
+No license has been specified yet. Until a license is added, all rights remain with the copyright holder.
