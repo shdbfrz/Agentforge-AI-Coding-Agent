@@ -13,7 +13,7 @@ AgentForge is a terminal-first AI coding assistant built with **Python**, the **
 - **Telegram integration** — optional owner-only bot with Approve/Reject buttons.
 - **OpenAI-compatible providers** — OpenRouter by default, or Gemini through configuration.
 - **Optional web search** — powered by Firecrawl.
-
+ 
 
 
 Try it from the terminal:
